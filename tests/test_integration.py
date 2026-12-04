@@ -144,11 +144,11 @@ async def test_statistiques_premier_import(hass, paris):
     faux = FauxGrdf(date(2026, 11, 9))
     await installer(hass, entree({CONF_TYPE_CONSO: "informative", CONF_STATISTIQUES: True, CONF_PREFIXE: "gazpar2haws"}), faux)
     await async_wait_recording_done(hass)
-    energie = await stats(hass, "sensor.gazpar2haws_energy")
+    energie = await stats(hass, "conso_grdf:gaz_energy")
     assert len(energie) == 365
     assert energie[-1]["sum"] == pytest.approx(33.0 * 365)
     assert dt_util.as_local(dt_util.utc_from_timestamp(energie[-1]["start"])) == datetime(2026, 11, 9, tzinfo=dt_util.get_default_time_zone())
-    volume = await stats(hass, "sensor.gazpar2haws_volume")
+    volume = await stats(hass, "conso_grdf:gaz_volume")
     assert volume[-1]["sum"] == pytest.approx(3.0 * 365)
     # Lecture élargie à 365 jours pour le premier import
     assert faux.appels[0][0] == date(2025, 11, 10)
@@ -167,8 +167,11 @@ async def test_statistiques_reprise_gazpar2haws(hass, paris):
     faux = FauxGrdf(date(2026, 11, 9))
     await installer(hass, entree({CONF_TYPE_CONSO: "informative", CONF_STATISTIQUES: True, CONF_PREFIXE: "maison_gaz"}), faux)
     await async_wait_recording_done(hass)
-    energie = await stats(hass, "sensor.maison_gaz_energy")
+    # Historique gazpar2haws recopié une fois dans conso_grdf:gaz_*, puis la suite à la suite
+    energie = await stats(hass, "conso_grdf:gaz_energy")
     assert [e["sum"] for e in energie] == pytest.approx([55000.0, 55033.0, 55066.0, 55099.0])
+    # Les statistiques de gazpar2haws ne sont pas modifiées
+    assert len(await stats(hass, "sensor.maison_gaz_energy")) == 1
     # Rien n'est relu avant le 1er janvier : les statistiques ne manquaient que depuis le 7 novembre
     assert faux.appels[0][0] == date(2026, 1, 1)
 
@@ -209,3 +212,32 @@ async def test_options(hass, paris):
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.client.type_conso == "published"
+
+
+async def test_couts_avec_tarif_saisi(hass, paris):
+    from custom_components.conso_grdf.const import CONF_ABONNEMENT_MOIS, CONF_COUTS, CONF_PRIX_KWH
+
+    faux = FauxGrdf(date(2026, 11, 9))
+    options = {CONF_TYPE_CONSO: "informative", CONF_STATISTIQUES: True, CONF_PREFIXE: "gazpar2haws",
+               CONF_COUTS: True, CONF_PRIX_KWH: 0.1, CONF_ABONNEMENT_MOIS: 36.5}
+    await installer(hass, entree(options), faux)
+    await async_wait_recording_done(hass)
+    total = await stats(hass, "conso_grdf:gaz_total_cost")
+    assert len(total) == 365
+    # 33 kWh × 0,10 € + 36,50 € × 12 / 365 par jour
+    assert total[-1]["sum"] - total[-2]["sum"] == pytest.approx(33 * 0.1 + 36.5 * 12 / 365, abs=1e-3)
+
+
+async def test_diagnostics_sans_identifiants(hass, paris):
+    import json
+
+    from custom_components.conso_grdf.diagnostics import async_get_config_entry_diagnostics
+
+    faux = FauxGrdf(date(2026, 11, 9))
+    entry = entree()
+    await installer(hass, entry, faux)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    texte = json.dumps(diag, default=str)
+    for secret in ("moi@exemple.fr", PCE):
+        assert secret not in texte
+    assert diag["releves"]["dernier"] == "2026-11-09"

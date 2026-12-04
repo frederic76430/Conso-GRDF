@@ -39,12 +39,12 @@
     "step": {
       "init": {
         "title": "Options",
-        "description": "Statistics: writes sensor.PREFIX_volume and sensor.PREFIX_energy day by day like gazpar2haws. Costs: with kWh price at 0, all prices are learned from gazpar2haws costs; otherwise they come from these fields (incl. VAT). With a date, costs are recomputed from that day.",
+        "description": "Statistics: writes conso_grdf:gaz_volume (m³), conso_grdf:gaz_energy (kWh) and, with costs, conso_grdf:gaz_total_cost (EUR), day by day. On first activation the gazpar2haws history (sensor.NAME_…) is copied once, then new days go to these statistics: switch the gas source of the Energy dashboard to conso_grdf:gaz_energy and pick conso_grdf:gaz_total_cost with “Use an entity tracking the total costs”. Costs: with kWh price at 0, prices are learned from gazpar2haws costs; otherwise they come from these fields (incl. VAT). With a date, costs are recomputed from that day.",
         "data": {
           "type_conso": "GRDF readings",
           "statistiques": "Energy dashboard statistics (replaces gazpar2haws)",
-          "prefixe": "gazpar2haws device name",
-          "couts": "Also compute costs (gazpar2haws _cost statistics)",
+          "prefixe": "gazpar2haws device name (to import its history)",
+          "couts": "Also compute costs (conso_grdf:gaz_total_cost…)",
           "prix_kwh": "kWh price incl. VAT (0 = all from gazpar2haws)",
           "taxes_kwh": "Extra taxes per kWh (often 0)",
           "transport_jour": "Transport per day (often 0)",
